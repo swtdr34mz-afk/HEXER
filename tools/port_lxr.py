@@ -17,7 +17,7 @@ for f in (src / "Inc").rglob("*.h"):
     rel = f.relative_to(src / "Inc")
     if rel.name in ("stm32f7xx_hal_conf.h", "stm32f7xx_it.h"): continue
     t = rd(f)
-    if str(rel) == "Soundengine/config.h":
+    if str(rel) in ("Soundengine/config.h", "main.h"):   # (no memory sections: Mach-O refuses them)
         t = re.sub(r"#define (INDTCMZ?|IN_ITCM_RAM) .*", r"#define \1", t)
     if rel.name == "DjFilter.h":
         t = t.replace("int32_t*", "float*").replace("int32_t *", "float *")

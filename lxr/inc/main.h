@@ -117,10 +117,10 @@ void Error_Handler(void);
 
 
 // Helper to declare variable in CCM memory, pre-loaded from flash at startup
-#define INDTCM __attribute__ ((section(".dtcm")))
+#define INDTCM
 
 // Helper to declare variable in CCM memory that is zeroed at startup
-#define INDTCMZ __attribute__ ((section(".dtcmz")))
+#define INDTCMZ
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus
