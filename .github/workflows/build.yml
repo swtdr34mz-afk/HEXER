@@ -47,16 +47,20 @@ jobs:
           MAC_RUNNER: ${{ inputs.mac_runner || 'macos-15' }}
           ONLY_MAC: ${{ inputs.only_mac && 'true' || 'false' }}
           WANT_MAC: ${{ (true) && 'true' || 'false' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           # a private repo builds no Mac (its minutes cost money; public builds are free)
           if [ "${{ github.event.repository.private }}" = "true" ]; then WANT_MAC=false; ONLY_MAC=false; echo "private repo: no Mac"; fi
-          if [ "$ONLY_MAC" = true ]; then m="[{\"os\": \"$MAC_RUNNER\", \"name\": \"macOS\"}]"
+          # a PR labelled 'test': a version to try, Windows alone
+          sleep 15; T=no; if [ -n "$PR" ] && gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name' | grep -qx test; then T=yes; WANT_MAC=false; fi
+          if [ "$T" = yes ]; then m='[{"os": "windows-latest", "name": "Windows"}]'
+          elif [ "$ONLY_MAC" = true ]; then m="[{\"os\": \"$MAC_RUNNER\", \"name\": \"macOS\"}]"
           elif [ "$WANT_MAC" = true ]; then m="[{\"os\": \"windows-latest\", \"name\": \"Windows\"},{\"os\": \"$MAC_RUNNER\", \"name\": \"macOS\"},{\"os\": \"ubuntu-22.04\", \"name\": \"Linux\"}]"
           else m='[{"os": "windows-latest", "name": "Windows"}, {"os": "ubuntu-22.04", "name": "Linux"}]'; fi
           echo "matrix=$m" >> "$GITHUB_OUTPUT"; echo "mac=$WANT_MAC" >> "$GITHUB_OUTPUT"; echo "$m"
 
-  # the engine's tests (tests/engine_tests.cpp): every channel in both circuits at three rates, the sequencer (steps, LAST, HAT TRICK, fills),
-  # the pattern's text form, every factory preset; no JUCE needed. The demo is rendered too.
+  # the core without JUCE (tests/core_test.cpp): hits at their sample, no step lost, locks, the ear guard; the kits rendered
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -91,7 +95,7 @@ jobs:
       - name: run
         shell: bash
         env:
-          STD_NOMENU: Studio   # in SEQ a right click puts a knob into the lane
+          STD_NOMENU: Seq   # in SEQ a right click opens the step's menu
         run: HOME=$(mktemp -d) xvfb-run -a -s "-screen 0 1920x1080x24" "$(find build -name StandardTest -type f -perm -u+x | head -1)"
 
   build:
