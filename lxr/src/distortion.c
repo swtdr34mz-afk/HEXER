@@ -16,7 +16,7 @@
 #include "math.h"
 #include "hx_state.h"
 //--------------------------------------------------
-IN_ITCM_RAM __inline void setDistortionShape(Distortion *dist, float shape)
+IN_ITCM_RAM void setDistortionShape(Distortion *dist, float shape)
 {
 	shape -= 0.0078125; //to prevent division by 0
 	dist->shape = 2*(shape)/(1-(shape));
