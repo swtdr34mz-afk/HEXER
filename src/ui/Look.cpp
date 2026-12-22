@@ -6,6 +6,7 @@
 #include "BinaryData.h"
 #include <cmath>
 #include <map>
+#include <vector>
 using namespace juce;
 namespace look
 {
@@ -128,11 +129,57 @@ Path sign(int i, float cx, float cy, float r)
     if (i == 1) { p.startNewSubPath(cx - r, cy); p.lineTo(cx + r, cy); } if (i == 3) { p.startNewSubPath(cx - r, cy); p.lineTo(cx + r, cy); }
     return p;
 }
-void logo(Graphics &g)
+/* the name, eaten into the steel by acid: the letters' distance field with gnawed edges, runs and splashes as a depth,
+ * lit by the same lamp; what is left of the acid still glows on the ground of it, the steel around it is burnt */
+static float fbm(float x, float y, uint32 s) { return 0.54f * vn(x, y, s) + 0.29f * vn(x * 2.1f + 7, y * 2.1f, s + 1) + 0.17f * vn(x * 4.3f, y * 4.3f + 3, s + 2); }
+static float join(float a, float b, float k) { const float h = jmax(0.0f, k - std::abs(a - b)) / k; return jmax(a, b) + h * h * k * 0.25f; }
+static float acidField(float x, float y, float &letters)   /* > 0: eaten away (panel pixels to the edge); letters: the same without the splashes */
 {
-    { Path p; const float x0 = 64, y0 = 48, h = 40, w = 34, a = 53; auto L = [&](int i, std::initializer_list<Point<float>> q) { bool f = true; for (auto k : q) { const Point<float> z(x0 + (float)i * a + k.x * w, y0 + k.y * h); f ? p.startNewSubPath(z) : p.lineTo(z); f = false; } };
-      L(0, {{0, 0}, {0, 1}}); L(0, {{1, 0}, {1, 1}}); L(0, {{0, .5f}, {1, .5f}}); for (int i : {1, 3}) { L(i, {{1, 0}, {.22f, 0}, {0, .2f}, {0, .8f}, {.22f, 1}, {1, 1}}); L(i, {{0, .5f}, {.8f, .5f}}); } L(2, {{0, 0}, {1, 1}}); L(2, {{1, 0}, {0, 1}}); L(4, {{0, 1}, {0, 0}, {.78f, 0}, {1, .2f}, {1, .36f}, {.78f, .56f}, {0, .56f}}); L(4, {{.5f, .56f}, {1, 1}});
-      g.setColour(Colours::black.withAlpha(0.8f)); g.strokePath(p, PathStrokeType(8.5f, PathStrokeType::mitered, PathStrokeType::butt)); g.setColour(Colours::white.withAlpha(0.10f)); g.strokePath(p, PathStrokeType(8.5f, PathStrokeType::mitered, PathStrokeType::butt), AffineTransform::translation(0.6f, 1.2f)); g.setColour(Colour(0xff070a05)); g.strokePath(p, PathStrokeType(8.0f, PathStrokeType::mitered, PathStrokeType::butt)); glow(g, p, 3.0f, 1.0f); }
+    struct S { float a, b, c, d; }; constexpr float X = 74, Y = 39, HH = 52, WW = 46, P = 71;
+    static const S seg[] = {{0,0,0,1},{1,0,1,1},{0,.5f,1,.5f}, {2.24f,0,3,0},{2.24f,0,2,.21f},{2,.21f,2,.79f},{2,.79f,2.24f,1},{2.24f,1,3,1},{2,.5f,2.84f,.5f}, {4,0,5,1},{5,0,4,1}, {6.24f,0,7,0},{6.24f,0,6,.21f},{6,.21f,6,.79f},{6,.79f,6.24f,1},{6.24f,1,7,1},{6,.5f,6.84f,.5f}, {8,0,8,1},{8,0,8.78f,0},{8.78f,0,9,.19f},{9,.19f,9,.39f},{9,.39f,8.78f,.58f},{8.78f,.58f,8,.58f},{8.48f,.58f,9,1}};
+    const float wx = x + (fbm(x * 0.07f, y * 0.07f, 31) - 0.5f) * 2.4f, wy = y + (fbm(x * 0.07f, y * 0.07f, 47) - 0.5f) * 2.0f;
+    auto cap = [](float px, float py, float x0, float y0, float x1, float y1) { const float vx = x1 - x0, vy = y1 - y0, t = cl(((px - x0) * vx + (py - y0) * vy) / (vx * vx + vy * vy + 1e-6f)); return std::hypot(px - x0 - vx * t, py - y0 - vy * t); };
+    /* strokes with square ends */
+    auto bar = [](float px, float py, float x0, float y0, float x1, float y1, float w) { const float L = std::hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L, u = std::abs((px - (x0 + x1) / 2) * ux + (py - (y0 + y1) / 2) * uy) - L / 2 - w * 0.55f, v = std::abs((py - (y0 + y1) / 2) * ux - (px - (x0 + x1) / 2) * uy) - w; return -(std::hypot(jmax(u, 0.0f), jmax(v, 0.0f)) + jmin(0.0f, jmax(u, v))); };
+    float s = -1e6f; for (auto &q : seg) { const int l = (int)q.a / 2; auto at = [&](float u) { return X + (float)l * P + (u - (float)(2 * l)) * WW; }; s = jmax(s, bar(wx, wy, at(q.a), Y + q.b * HH, at(q.c), Y + q.d * HH, 6.3f)); }
+    static const float run[][4] = {{76, 90, 110, 2.0f}, {166, 92, 103, 1.5f}, {217, 90, 114, 2.1f}, {318, 92, 107, 1.7f}, {404, 90, 111, 1.9f}};   /* runs: x, from, to, how thick */
+    for (auto &r : run) { const float t = cl((y - r[1]) / (r[2] - r[1])), rx = x + (fbm(y * 0.16f, r[0], 21) - 0.5f) * 5; s = join(s, r[3] * (1.5f - 0.9f * t) - cap(rx, y, r[0], r[1], r[0], r[2]), 8); }
+    const float bad = ss(0.34f, 0.66f, fbm(x * 0.045f, y * 0.045f, 88));   /* here it ate more, there it left the edge clean */
+    s += (fbm(x * 0.24f, y * 0.24f, 5) - 0.5f) * (1.6f + 5.6f * bad) + (vn(x * 0.8f, y * 0.8f, 8) - 0.5f) * (0.2f + 0.6f * bad); letters = s;
+    /* bites out of the edges and a few splashes, thinning out with the way from the letters */
+    for (int layer = 0; layer < 2; ++layer) { const float c = layer ? 5.0f : 12.0f; const int ix = (int)std::floor(x / c), iy = (int)std::floor(y / c); for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) { const int gx = ix + i, gy = iy + j; const uint32 k = 90 + (uint32)layer * 10;
+        const float nigh = std::exp(-jmax(0.0f, -letters) * (layer ? 0.24f : 0.13f)), r = c * (0.08f + 0.27f * hsh(gx, gy, k + 1)) * (0.35f + 0.65f * nigh) - 1.6f * ss(0.62f, 0.10f, nigh) - (hsh(gx, gy, k) > 0.20f + 0.34f * bad ? 9.0f : 0.0f);
+        if (r > 0.35f) s = join(s, r - std::hypot(x - ((float)gx + 0.2f + 0.6f * hsh(gx, gy, k + 2)) * c, y - ((float)gy + 0.2f + 0.6f * hsh(gx, gy, k + 3)) * c), 1.2f); } }
+    return s;
+}
+template <typename Rows, typename Put> static void acid(float X, float Y, float WW, float HH, float sc, Rows rows, Put put)   /* put(x, y, r, g, b, alpha), linear light */
+{
+    constexpr int Q = 3; const float SC = sc * Q; const int N = (int)(WW * sc + 0.5f), M = (int)(HH * sc + 0.5f), n = N * Q + 2, m = M * Q + 2;
+    std::vector<float> f((size_t)(n * m)), l(f.size()), h(f.size());
+    rows(m, [&](int j) { for (int i = 0; i < n; ++i) { const float x = X + (float)i / SC, y = Y + (float)j / SC; const size_t k = (size_t)(j * n + i); const float s = f[k] = acidField(x, y, l[k]);
+        const float ro = fbm(x * 0.42f, y * 0.42f, 61) - 0.5f;   /* a steep wall, a step, the pitted ground; a thin crust thrown up at the edge */
+        h[k] = -4.2f * ss(-0.3f, 1.9f, s) - 2.6f * ss(2.3f, 4.6f, s + ro * 1.4f) + ro * 1.7f * ss(2.2f, 4.2f, s) + 0.75f * std::exp(-(s + 0.9f) * (s + 0.9f) * 0.8f) + (s < 0 ? 0.45f * ro * std::exp(s * 0.30f) : 0); } });
+    rows(M, [&](int py) { for (int px = 0; px < N; ++px) { float R = 0, G = 0, B = 0, A = 0;
+        for (int q = 0; q < Q * Q; ++q) { const int i = px * Q + q % Q, j = py * Q + q / Q; const size_t k = (size_t)(j * n + i); const float s = f[k], x = X + (float)i / SC, y = Y + (float)j / SC;
+            const float nx0 = -(h[k + 1] - h[k]) * SC, ny0 = -(h[k + (size_t)n] - h[k]) * SC, il = 1 / std::sqrt(nx0 * nx0 + ny0 * ny0 + 1), d = jmax(0.0f, (nx0 * -0.46f + ny0 * -0.60f + 0.655f) * il), hz = jmax(0.0f, (nx0 * -0.253f + ny0 * -0.33f + 0.91f) * il);
+            const float edge = ss(X, X + 20, x) * ss(X + WW, X + WW - 20, x) * ss(Y, Y + 14, y) * ss(Y + HH, Y + HH - 12, y), th = fbm(x * 0.13f, y * 0.13f, 77);
+            /* around it: steel burnt black, bare and bright right at the edge */
+            const float o = jmax(0.0f, -l[k]), oo = jmax(0.0f, -s), bare = std::exp(-oo * 0.75f), burn = jmin(1.0f, 0.90f * std::exp(-o * (0.085f + 0.13f * th)) * edge + bare * edge * 0.6f);
+            const float k0 = (0.0045f + 0.055f * bare * bare * (0.3f + th)) * (0.2f + 1.5f * d) + 0.42f * bare * std::pow(hz, 30.0f) * ss(0.70f, 0.95f, d), gl = 0.034f * std::exp(-o * 0.16f);
+            float r = k0 * 1.05f + gl * 0.22f, g = k0 + gl, b = k0 * 0.86f + gl * 0.03f, a = burn;
+            const float in = ss(-0.40f, 0.25f, s); r *= a; g *= a; b *= a;
+            if (in > 0) { const float wall = 1 - ss(1.4f, 4.2f, s); const int ui = i - (int)(2.6f * SC), uj = j - (int)(3.4f * SC); const float shade = ui < 0 || uj < 0 ? 1.0f : 0.16f + 0.84f * ss(-1.0f, 2.6f, f[(size_t)(uj * n + ui)]);
+                const float c = ((0.010f + 0.085f * wall * (0.3f + 1.2f * th)) * (0.04f + 1.7f * d * d) + 0.75f * wall * std::pow(hz, 34.0f)) * shade;
+                const float pool = ss(3.0f, 5.2f, s + (th - 0.5f) * 3.0f), low = 0.55f + 0.45f * ss(36, 92, y), e = pool * low * (0.20f + 1.05f * ss(0.30f, 0.72f, fbm(x * 0.13f + 3, y * 0.13f, 15))) * (0.6f + 0.4f * ss(3.4f, 6.5f, s)), hot = 0.30f * e * e * ss(4.6f, 7.0f, s), lip = 0.05f * ss(0.4f, 3.0f, s) * (1 - pool) * low, sp = pool * 0.35f * std::pow(hz, 70.0f), w = e * 0.80f + lip;
+                r += in * (c * 1.05f + 0.26f * w + hot * 0.8f + sp - r); g += in * (c + w + hot * 0.4f + sp - g); b += in * (c * 0.86f + 0.03f * w + hot * 0.35f + sp - b); a += in * (1 - a); }
+            R += r; G += g; B += b; A += a; }
+        if (A > 0) put(px, py, R / A, G / A, B / A, A / (Q * Q)); } });
+}
+static void logo(Graphics &g, float sc)
+{
+    constexpr float X = 36, Y = 12, WW = 420, HH = 122; const int N = (int)(WW * sc + 0.5f), M = (int)(HH * sc + 0.5f); Image im(Image::ARGB, N, M, true, SoftwareImageType());
+    { Image::BitmapData bd(im, Image::BitmapData::writeOnly); acid(X, Y, WW, HH, sc, [](int n, auto &&f) { dfui::parallelRows(n, f); }, [&](int x, int y, float r, float gg, float b, float a) { auto to = [](float v) { return std::pow(cl(v), 1 / 2.2f); }; bd.setPixelColour(x, y, Colour::fromFloatRGBA(to(r), to(gg), to(b), jmin(1.0f, a))); }); }
+    g.setOpacity(1); g.drawImage(im, Rectangle<float>(X, Y, (float)N / sc, (float)M / sc));
 }
 /* the case with everything that never moves: blackened steel, its cut corners, the etched circle, the wire of the steps */
 Image background(float sc, bool panel)
@@ -144,7 +191,7 @@ Image background(float sc, bool panel)
     if (panel) {
         const float cx = W / 2, cy = HEXY;
     { Path e; for (float r : {292.0f, 300.0f, 330.0f}) e.addEllipse(cx - r, cy - r, 2 * r, 2 * r); e.addPath(hexPath(cx, cy, 330, true)); e.addPath(hexPath(cx, cy, 330, false)); for (int i = 0; i < 72; ++i) { const float a = (float)i * PI / 36, r1 = i % 6 == 0 ? 316.0f : 307.0f; e.startNewSubPath(cx + std::cos(a) * 300, cy + std::sin(a) * 300); e.lineTo(cx + std::cos(a) * r1, cy + std::sin(a) * r1); } Graphics::ScopedSaveState s(g); g.reduceClipRegion(0, 0, (int)W, 664); etch(g, e, 1.3f, 0.75f); }
-        logo(g); text(g, "SIX VOICE DRUM SYNTHESIZER", 191, 113, 13.5f, INK.withAlpha(0.7f), false, 0.145f, 300);
+        logo(g, sc); text(g, "SIX VOICE DRUM SYNTHESIZER", 239, 128, 13.5f, INK.withAlpha(0.7f), false, 0.145f, 300);
         { for (int i = 10; i > 0; --i) { g.setColour(Colours::black.withAlpha(0.07f)); g.fillPath(hexPath(cx + 3, cy + 6, HEXR + 12 + (float)i * 2, false)); }
           ColourGradient m(Colour(0xff6d716a), cx - HEXR, cy - HEXA, Colour(0xff131412), cx + HEXR * 0.6f, cy + HEXA, false); m.addColour(0.35, Colour(0xff34372f)); g.setGradientFill(m); g.fillPath(hexPath(cx, cy, HEXR + 11, false)); g.setColour(Colours::white.withAlpha(0.20f)); g.strokePath(hexPath(cx, cy, HEXR + 10.4f, false), PathStrokeType(0.9f)); g.setColour(Colours::black.withAlpha(0.85f)); g.fillPath(hexPath(cx, cy, HEXR + 3.5f, false));
           const Path hx = hexPath(cx, cy, HEXR, false); ColourGradient b(Colour(0xff0e1a07), cx, cy, Colour(0xff030402), cx, cy - HEXR, true); g.setGradientFill(b); g.fillPath(hx); }
