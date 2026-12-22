@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1
 - SOUND: the morph target can be changed again: the arrows step through the kits, a click on the name opens the list.
 
 ## 1.0
