@@ -19,6 +19,7 @@ endif()
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" HX_VERSION)
 string(STRIP "${HX_VERSION}" HX_VERSION)
 project(HEXER VERSION ${HX_VERSION} LANGUAGES C CXX)
+set(CMAKE_C_STANDARD 11)   # (the firmware's empty parameter lists mean something else in C23)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

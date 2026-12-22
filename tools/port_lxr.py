@@ -36,6 +36,7 @@ for rel in files:
         t = re.sub(r"^(?!extern)(?!\s*//)\s*(?:[A-Za-z_][\w ]*\s)\b%s\b\s*(\[[^\]]*\])*\s*(=\s*(\{[^}]*\}|[^;]*))?;[^\n]*$" % g,
                    "/* (%s: in HxState) */" % g, t, flags=re.M)
     t = re.sub(r"\[size\]", "[OUTPUT_DMA_SIZE]", t)
+    t = re.sub(r"^((?:IN_ITCM_RAM )?\s*)inline (?=[a-z])", r"\1", t, flags=re.M)     # (MSVC makes no function of an inline one)
     if rel.endswith("DjFilter.c"):
         t = t.replace("int32_t*", "float*").replace("(int32_t)out", "out")
     if rel.endswith("lfo.c"):

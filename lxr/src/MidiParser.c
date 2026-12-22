@@ -85,7 +85,7 @@ void midiDebugSend(uint8_t b1, uint8_t b2)
 
 //----------------------------------------------------------
 #if 0
-inline uint16_t calcSlopeEgTime(uint8_t data2)
+uint16_t calcSlopeEgTime(uint8_t data2)
 {
 	float val = (data2+1)/128.f;
 	return data2>0?val*val*data2*128:1;

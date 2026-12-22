@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(HexerTests LANGUAGES C CXX)
+set(CMAKE_C_STANDARD 11)   # (the firmware's empty parameter lists mean something else in C23)
 set(CMAKE_CXX_STANDARD 17)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
