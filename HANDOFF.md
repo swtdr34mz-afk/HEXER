@@ -4,7 +4,8 @@
 - Repo neu, Abläufe auf `main` (Kopie von ENDEGELAENDE, Name/AU-Code HeXr). Arbeit auf Branch `first-version`, noch kein PR.
 - Klangkern fertig: `lxr/` = OpenElixir-02 v1.5 (tunefish777, GPL-3.0), übernommen mit `tools/port_lxr.py <checkout>` (nie von Hand in lxr/inc oder lxr/src ändern). `lxr/host/hx_engine.c/.h` ist unser Teil: Zustand pro Instanz (HxState, thread-lokaler Zeiger), Schläge samplegenau, Float-Mix, Einzelausgänge pro Stimme.
 - Geprüft: gegen die Original-Firmware verglichen (tonale Stimmen -26 bis -69 dB Unterschied, Rauschen nur statistisch gleich), 1500 Zufalls-Kits ohne NaN, ASan sauber, Instanzen unabhängig, ca. 1,6 % CPU.
-- Panel-Entwurf: `docs/panel-design.png`, Code `tools/preview/` (Materialien aus ENDEGELAENDE, geschwärztes Metall, Giftgrün). Wartet auf Freigabe.
+- Panel: Entwurf 1 (`docs/panel-design.png`, braungrau, eigenes Layout) abgelehnt. Entwurf 2 (`docs/panel-design-2.png`, Code `tools/preview/main.cpp`, Farbe als Argument) nah am Vorbild: tiefschwarz, runde Leuchttasten, Punktmatrix-Display; Grün oder Violett noch offen.
+- Gleicher Beat durch die Original-Firmware von Erica Synths (erica-synths/lxr-desktop-app 1.8) und HEXER: Spektrum auf 0,1 dB gleich.
 
 ## Fallen
 - Die Engine läuft fest mit 44140 Hz in Blöcken zu 64: das Plugin muss auf die Host-Rate umrechnen und die Latenz melden.

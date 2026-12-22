@@ -1,166 +1,141 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 swtdr34mz (HEXER) */
-/* A picture of the panel's design, before it is a panel: HexerPreview out.png [scale] */
+/* A picture of the panel's second design: HexerPreview out.png scale colour(hex) */
 #include <juce_graphics/juce_graphics.h>
-#include "Poly.h"
 #include "Render.h"
 #include "Art.h"
 #include "BinaryData.h"
 #include <cmath>
+#include <map>
 using namespace juce;
-static constexpr float W = 1480, H = 900;
-static const Colour INK(0xffc9ccbc), DIM(0xff8b8f80), GREEN(0xff8dff2a);
-static float SC = 2.0f;
-static Typeface::Ptr semi, bold, inter;
-static Font fnt(float px, Typeface::Ptr t, float track = 0.0f) { Font f(FontOptions(t).withPointHeight(px)); f.setHeight(px); f.setExtraKerningFactor(track); return f; }
-static void put(Graphics &g, const Image &i, float cx, float cy) { g.setOpacity(1.0f); g.drawImage(i, Rectangle<float>(cx - (float)i.getWidth() / SC / 2, cy - (float)i.getHeight() / SC / 2, (float)i.getWidth() / SC, (float)i.getHeight() / SC)); }
-static void label(Graphics &g, const String &s, float cx, float y, float px = 14, Colour c = INK, float w = 140) { g.setColour(c); g.setFont(fnt(px, semi, 0.06f)); g.drawText(s, Rectangle<float>(cx - w / 2, y, w, px * 1.3f), Justification::centred, false); }
-static uint32 seedN = 77;
-static void knob(Graphics &g, float cx, float cy, float d, float v, bool light = false)
+static constexpr float W = 1480, H = 822;
+static const Colour INK(0xffeceae2);
+static Colour GLOW(0xff8dff2a);
+static float SC = 1.35f;
+static Typeface::Ptr semi, bold;
+static float cl(float x) { return jlimit(0.0f, 1.0f, x); }
+static float ss(float a, float b, float x) { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }
+static float hsh(int x, int y, uint32 s) { uint32 h = (uint32)x * 374761393u + (uint32)y * 668265263u + s * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return (float)((h ^ (h >> 16)) & 0xffffff) / 16777216.0f; }
+static float vn(float x, float y, uint32 s) { const int ix = (int)std::floor(x), iy = (int)std::floor(y); const float fx = ss(0, 1, x - (float)ix), fy = ss(0, 1, y - (float)iy); return jmap(fy, jmap(fx, hsh(ix, iy, s), hsh(ix + 1, iy, s)), jmap(fx, hsh(ix, iy + 1, s), hsh(ix + 1, iy + 1, s))); }
+static Font fnt(float px, bool b = false, float track = 0.05f) { Font f(FontOptions(b ? bold : semi)); f.setHeight(px); f.setExtraKerningFactor(track); return f; }
+static void text(Graphics &g, const String &s, float cx, float cy, float px, Colour c = INK, bool b = false, float track = 0.05f, float w = 200) { g.setColour(c); g.setFont(fnt(px, b, track)); g.drawText(s, Rectangle<float>(cx - w / 2, cy - px, w, px * 2), Justification::centred, false); }
+
+/* a round part: its surface as a height over the panel, lit by one lamp up and to the left */
+struct Mat { float h = 0, r = 0, g = 0, b = 0, gloss = 0, er = 0, eg = 0, eb = 0; };
+template <typename F> static void part(Graphics &gg, float cx, float cy, float R, float shadow, F f)
 {
-    const float a = (-0.75f + 1.5f * v) * MathConstants<float>::pi;
-    /* the scale: ticks printed around it, the way to the value lit from under the panel */
-    for (int i = 0; i <= 20; ++i) {
-        const float t = (float)i / 20.0f, b = (-0.75f + 1.5f * t) * MathConstants<float>::pi, r0 = d * 0.5f + 7, r1 = r0 + (i % 5 == 0 ? 6.0f : 3.5f);
-        Line<float> l(cx + std::sin(b) * r0, cy - std::cos(b) * r0, cx + std::sin(b) * r1, cy - std::cos(b) * r1);
-        g.setColour(DIM.withAlpha(i % 5 == 0 ? 0.8f : 0.5f)); g.drawLine(l, 1.1f);
-    }
-    put(g, poly::knob(d, !light, false, seedN += 31, SC, a, {cx, cy}), cx, cy);
-    /* its pointer: a green inlay */
-    const float r = d * 0.5f; Point<float> p0(cx + std::sin(a) * r * 0.50f, cy - std::cos(a) * r * 0.50f), p1(cx + std::sin(a) * r * 0.80f, cy - std::cos(a) * r * 0.80f);
-    Path pp; pp.startNewSubPath(p0); pp.lineTo(p1);
-    for (int i = 4; i >= 1; --i) { g.setColour(GREEN.withAlpha(0.045f)); g.strokePath(pp, PathStrokeType(2.4f + (float)i * 2.2f, PathStrokeType::curved, PathStrokeType::rounded)); }
-    g.setColour(Colour(0xffc8ff8a)); g.strokePath(pp, PathStrokeType(2.4f, PathStrokeType::curved, PathStrokeType::rounded));
+    for (int i = 14; i >= 1; --i) { const float t = (float)i / 14, e = R + shadow * 0.62f * t; gg.setColour(Colours::black.withAlpha(0.085f * (1.15f - t))); gg.fillEllipse(cx - e + shadow * 0.42f, cy - e + shadow * 0.62f, 2 * e, 2 * e); }
+    gg.setColour(Colours::black.withAlpha(0.75f)); gg.fillEllipse(cx - R - 1.2f, cy - R - 0.8f, 2 * R + 2.4f, 2 * R + 2.8f);
+    const float S = 2 * R + 4; const int N = (int)std::ceil(S * SC); Image im(Image::ARGB, N, N, true, SoftwareImageType()); Image::BitmapData bd(im, Image::BitmapData::writeOnly);
+    const float e = 0.35f / SC; constexpr int Q = 3;
+    dfui::parallelRows(N, [&](int py) { for (int px = 0; px < N; ++px) { float r = 0, g = 0, b = 0, a = 0;
+        for (int q = 0; q < Q * Q; ++q) { const float x = ((float)px + ((float)(q % Q) + 0.5f) / Q) / SC - S / 2, y = ((float)py + ((float)(q / Q) + 0.5f) / Q) / SC - S / 2; if (x * x + y * y > R * R) continue;
+            const Mat m = f(x, y); const float nx0 = -(f(x + e, y).h - f(x - e, y).h) / (2 * e), ny0 = -(f(x, y + e).h - f(x, y - e).h) / (2 * e), il = 1 / std::sqrt(nx0 * nx0 + ny0 * ny0 + 1), nx = nx0 * il, ny = ny0 * il, nz = il;
+            const float d = jmax(0.0f, nx * -0.46f + ny * -0.60f + nz * 0.655f), hz = jmax(0.0f, nx * -0.253f + ny * -0.33f + nz * 0.91f);
+            const float sky = 0.22f + 0.18f * (0.5f - 0.5f * ny), sp = m.gloss * (0.55f * std::pow(hz, 60.0f) + 0.10f * std::pow(hz, 9.0f)), k = sky + 0.95f * d;
+            r += m.r * k + sp + m.er; g += m.g * k + sp + m.eg; b += m.b * k + sp * 0.98f + m.eb; a += 1; }
+        if (a > 0) { auto to = [](float v) { return std::pow(cl(v), 1 / 2.2f); }; bd.setPixelColour(px, py, Colour::fromFloatRGBA(to(r / a), to(g / a), to(b / a), a / (Q * Q))); } } });
+    gg.setOpacity(1); gg.drawImage(im, Rectangle<float>(cx - S / 2, cy - S / 2, (float)N / SC, (float)N / SC));
 }
-static void key(Graphics &g, float cx, float cy, float w, float h, float lit, const String &s = {}, float px = 12.5f)
+static uint32 sd = 100;
+/* the four value knobs: a black ribbed skirt, a light cap, each worn its own way */
+static void capKnob(Graphics &g, float cx, float cy, float d)
 {
-    if (lit > 0.02f) {   /* the glow that falls on the metal around it */
-        ColourGradient gr(GREEN.withAlpha(0.20f * lit), cx, cy, GREEN.withAlpha(0.0f), cx + w * 0.95f, cy, true);
-        g.setGradientFill(gr); g.fillEllipse(cx - w * 0.95f, cy - w * 0.95f, w * 1.9f, w * 1.9f);
-    }
-    put(g, dfui::renderRectButton(w, h, seedN += 17, SC, GREEN, lit, true), cx, cy);
-    if (s.isNotEmpty()) { g.setColour(lit > 0.4f ? Colour(0xff14240a) : INK); g.setFont(fnt(px, bold, 0.04f)); g.drawText(s, Rectangle<float>(cx - w / 2, cy - h / 2 - 1.5f, w, h), Justification::centred, false); }
+    const uint32 s = sd += 7; const float R = d / 2, c = R * 0.64f, tone = 0.40f + 0.06f * (hsh(1, 1, s) - 0.5f), ta = hsh(2, 2, s) * 6.28f, tx = std::cos(ta) * c * 0.35f, ty = std::sin(ta) * c * 0.35f, rot = hsh(3, 3, s);
+    part(g, cx, cy, R, 26, [=](float x, float y) { Mat m; const float r = std::sqrt(x * x + y * y), a = std::atan2(y, x) + rot;
+        if (r > c) { const float t = (r - c) / (R - c); m.h = 9 - 9 * t * t + 0.55f * std::sin(a * 44) * ss(0.12f, 0.4f, t); const float dirt = 0.012f * vn(x * 0.7f + 50, y * 0.7f, s) * ss(0.3f, 0.9f, t); m.r = 0.016f + dirt; m.g = 0.016f + dirt * 0.92f; m.b = 0.016f + dirt * 0.8f; m.gloss = 0.30f; if (r < c + 1.0f) { m.r = m.g = m.b = 0.004f; m.h -= 1.2f; m.gloss = 0; } }
+        else { m.h = 12.0f - 1.5f * std::pow(r / c, 8.0f) - 0.9f * (1 - r * r / (c * c)); const float th = std::exp(-((x - tx) * (x - tx) + (y - ty) * (y - ty)) / (c * c * 0.35f)); const float gr = (hsh((int)(x * 9 + 400), (int)(y * 9 + 400), s) - 0.5f) * 0.05f * (1 - 0.6f * th), gm = 0.10f * ss(0.72f, 1.0f, r / c) * vn(a * 3, r * 0.4f, s); const float v = tone + gr - gm - 0.03f * th; m.r = v; m.g = v * 0.985f; m.b = v * 0.95f; m.gloss = 0.05f + 0.22f * th; }
+        return m; });
 }
-static void plate(Graphics &g, Rectangle<float> r, const String &title)
+/* a small black pot with a line across its top */
+static void pot(Graphics &g, float cx, float cy, float d, float v)
 {
-    /* a sunk field, its rim engraved; the title in the gap */
-    ColourGradient gr(Colours::black.withAlpha(0.30f), r.getX(), r.getY(), Colours::black.withAlpha(0.14f), r.getX(), r.getBottom(), false);
-    g.setGradientFill(gr); g.fillRoundedRectangle(r, 9);
-    g.setColour(Colours::black.withAlpha(0.55f)); g.drawRoundedRectangle(r, 9, 1.4f);
-    g.setColour(Colours::white.withAlpha(0.055f)); g.drawRoundedRectangle(r.translated(0.8f, 1.2f), 9, 1.0f);
-    g.setColour(INK); g.setFont(fnt(15, bold, 0.22f)); g.drawText(title, r.withHeight(22).translated(16, 9), Justification::topLeft, false);
+    for (int i = 0; i <= 10; ++i) { const float b = (-0.75f + 0.15f * (float)i) * MathConstants<float>::pi, r0 = d / 2 + 6, r1 = r0 + (i % 5 == 0 ? 7.0f : 4.5f); g.setColour(INK.withAlpha(0.85f)); g.drawLine(cx + std::sin(b) * r0, cy - std::cos(b) * r0, cx + std::sin(b) * r1, cy - std::cos(b) * r1, 1.3f); }
+    const uint32 s = sd += 7; const float R = d / 2, an = (-0.75f + 1.5f * v) * MathConstants<float>::pi, sx = std::sin(an), sy = -std::cos(an);
+    part(g, cx, cy, R, 22, [=](float x, float y) { Mat m; const float r = std::sqrt(x * x + y * y), a = std::atan2(y, x) - an, t = r / R; const float fl = 0.5f + 0.5f * std::cos(a * 14);
+        m.h = 11 - 11 * std::pow(t, 9.0f) - 1.6f * fl * ss(0.80f, 0.98f, t); const float gr = (hsh((int)(x * 9 + 300), (int)(y * 9 + 300), s) - 0.5f) * 0.008f; m.r = m.g = m.b = 0.021f + gr + 0.012f * vn(x * 0.2f, y * 0.2f, s) * (1 - t); m.gloss = 0.22f;
+        const float al = x * sx + y * sy, ac = std::abs(x * sy - y * sx), li = (1 - ss(1.1f, 1.7f, ac)) * ss(R * 0.30f, R * 0.33f, al); m.r += 0.75f * li; m.g += 0.74f * li; m.b += 0.70f * li; return m; });
 }
-static void glowText(Graphics &g, const String &s, Rectangle<float> r, float px, Justification j, float on = 1.0f)
+/* DATA: the big glossy one with its finger scallops */
+static void dataKnob(Graphics &g, float cx, float cy, float d)
 {
-    g.setFont(fnt(px, inter, 0.02f));
-    for (auto o : {2.2f, 1.1f}) for (int k = 0; k < 8; ++k) { const float a = (float)k * MathConstants<float>::pi / 4; g.setColour(GREEN.withAlpha(0.035f * on)); g.drawText(s, r.translated(std::cos(a) * o, std::sin(a) * o), j, false); }
-    g.setColour(GREEN.interpolatedWith(Colours::white, 0.25f).withAlpha(on)); g.drawText(s, r, j, false);
+    for (int i = 0; i < 12; ++i) { const float b = (float)i * MathConstants<float>::pi / 6, r0 = d / 2 + 9, r1 = r0 + 10; g.setColour(INK.withAlpha(0.9f)); g.drawLine(cx + std::sin(b) * r0, cy - std::cos(b) * r0, cx + std::sin(b) * r1, cy - std::cos(b) * r1, 1.5f); }
+    const float R = d / 2;
+    part(g, cx, cy, R, 34, [=](float x, float y) { Mat m; const float r = std::sqrt(x * x + y * y), a = std::atan2(y, x) + 0.2f, t = r / R; const float sc = std::pow(0.5f + 0.5f * std::cos(a * 9), 3.0f) * ss(0.66f, 0.97f, t);
+        m.h = 20 - 13 * std::pow(t, 6.0f) - 5.5f * sc; if (t < 0.70f) m.h += 1.6f - 2.0f * (1 - t * t / 0.49f); m.r = m.g = m.b = 0.012f; m.gloss = 0.95f;
+        /* the window behind the player in its polish, broken by fingerprints */
+        const float w1 = ss(0.0f, 0.22f, x / R + 0.56f) * (1 - ss(-0.20f, 0.10f, x / R + 0.02f)) * ss(-0.60f, -0.50f, y / R) * (1 - ss(-0.24f, -0.10f, y / R)), sm = 0.55f + 0.45f * vn(x * 0.11f, y * 0.11f, 77); if (t < 0.68f) { const float k = 0.030f * w1 * sm + 0.012f * vn(x * 0.3f, y * 0.9f, 5) * ss(0.5f, 0.8f, vn(x * 0.05f, y * 0.05f, 6)); m.er = k; m.eg = k; m.eb = k * 1.05f; }
+        return m; });
+}
+/* a round key of frosted plastic, lit from inside */
+static void button(Graphics &g, float cx, float cy, float d, float lit)
+{
+    const uint32 s = sd += 7; const float R = d / 2, wear = hsh(5, 5, s), ox = (hsh(6, 6, s) - 0.5f) * 0.12f * R, oy = (hsh(7, 7, s) - 0.5f) * 0.12f * R; cx += (hsh(8, 8, s) - 0.5f) * 0.6f; cy += (hsh(9, 9, s) - 0.5f) * 0.6f;
+    if (lit > 0.02f) { const float e = R * 2.15f; ColourGradient q(GLOW.withAlpha(0.34f * lit), cx, cy, GLOW.withAlpha(0.0f), cx + e, cy, true); q.addColour(0.45, GLOW.withAlpha(0.25f * lit)); q.addColour(0.7, GLOW.withAlpha(0.07f * lit)); g.setGradientFill(q); g.fillEllipse(cx - e, cy - e, 2 * e, 2 * e); }
+    g.setColour(Colour(0xff030303)); g.fillEllipse(cx - R - 2.4f, cy - R - 2.4f, 2 * R + 4.8f, 2 * R + 4.8f);
+    const float lr = std::pow(GLOW.getFloatRed(), 2.2f), lg = std::pow(GLOW.getFloatGreen(), 2.2f), lb = std::pow(GLOW.getFloatBlue(), 2.2f);
+    part(g, cx, cy, R, 5, [=](float x, float y) { Mat m; const float r = std::sqrt(x * x + y * y), t = r / R; m.h = R * 0.42f * std::sqrt(jmax(0.0f, 1 - t * t * 0.96f));
+        const float gm = 0.05f * ss(0.7f, 1.0f, t) * vn(x * 0.5f + 9, y * 0.5f, s), v = (0.155f + 0.03f * (wear - 0.5f) - gm + (hsh((int)(x * 9 + 300), (int)(y * 9 + 300), s) - 0.5f) * 0.012f) * (1 - 0.95f * lit); m.r = v; m.g = v; m.b = v * 1.02f; m.gloss = (0.34f + 0.2f * wear) * (1 - 0.6f * lit);
+        if (lit > 0) { const float q = std::sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy)) / R, core = std::exp(-q * q * 3.2f), body = 0.34f + 0.66f * std::exp(-q * q * 1.1f); m.er = lit * (lr * body + 0.34f * core); m.eg = lit * (lg * body + 0.34f * core * (0.4f + 0.6f * lg)); m.eb = lit * (lb * body + 0.34f * core); }
+        return m; });
+}
+/* the display's characters: 5 x 7, by columns */
+static const std::map<char, std::array<uint8, 5>> &chars()
+{
+    static const std::map<char, std::array<uint8, 5>> c = {{'A',{0x7e,0x11,0x11,0x11,0x7e}},{'B',{0x7f,0x49,0x49,0x49,0x36}},{'C',{0x3e,0x41,0x41,0x41,0x22}},{'D',{0x7f,0x41,0x41,0x22,0x1c}},{'E',{0x7f,0x49,0x49,0x49,0x41}},{'F',{0x7f,0x09,0x09,0x09,0x01}},{'G',{0x3e,0x41,0x49,0x49,0x7a}},{'H',{0x7f,0x08,0x08,0x08,0x7f}},{'I',{0,0x41,0x7f,0x41,0}},{'J',{0x20,0x40,0x41,0x3f,0x01}},{'K',{0x7f,0x08,0x14,0x22,0x41}},{'L',{0x7f,0x40,0x40,0x40,0x40}},{'M',{0x7f,0x02,0x0c,0x02,0x7f}},{'N',{0x7f,0x04,0x08,0x10,0x7f}},{'O',{0x3e,0x41,0x41,0x41,0x3e}},{'P',{0x7f,0x09,0x09,0x09,0x06}},{'Q',{0x3e,0x41,0x51,0x21,0x5e}},{'R',{0x7f,0x09,0x19,0x29,0x46}},{'S',{0x46,0x49,0x49,0x49,0x31}},{'T',{0x01,0x01,0x7f,0x01,0x01}},{'U',{0x3f,0x40,0x40,0x40,0x3f}},{'V',{0x1f,0x20,0x40,0x20,0x1f}},{'W',{0x3f,0x40,0x38,0x40,0x3f}},{'X',{0x63,0x14,0x08,0x14,0x63}},{'Y',{0x07,0x08,0x70,0x08,0x07}},{'Z',{0x61,0x51,0x49,0x45,0x43}},{'0',{0x3e,0x51,0x49,0x45,0x3e}},{'1',{0,0x42,0x7f,0x40,0}},{'2',{0x42,0x61,0x51,0x49,0x46}},{'3',{0x21,0x41,0x45,0x4b,0x31}},{'4',{0x18,0x14,0x12,0x7f,0x10}},{'5',{0x27,0x45,0x45,0x45,0x39}},{'6',{0x3c,0x4a,0x49,0x49,0x30}},{'7',{0x01,0x71,0x09,0x05,0x03}},{'8',{0x36,0x49,0x49,0x49,0x36}},{'9',{0x06,0x49,0x49,0x29,0x1e}},{'.',{0,0x60,0x60,0,0}},{'%',{0x23,0x13,0x08,0x64,0x62}},{'-',{8,8,8,8,8}},{':',{0,0x36,0x36,0,0}},{'>',{0x41,0x22,0x14,0x08,0}}};
+    return c;
 }
 int main(int argc, char **argv)
 {
     ScopedJuceInitialiser_GUI init; dfui::Workers workers;
-    if (argc > 2) SC = String(argv[2]).getFloatValue();
-    auto tf = [](const char *d, int n) { return Typeface::createSystemTypefaceFor(d, (size_t)n); };
-    semi = tf(BinaryData::FiraSansSemiBold_ttf, BinaryData::FiraSansSemiBold_ttfSize); bold = tf(BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize); inter = tf(BinaryData::InterSemiBold_otf, BinaryData::InterSemiBold_otfSize);
-    Image img(Image::ARGB, roundToInt(W * SC), roundToInt(H * SC), true, SoftwareImageType());
-    Graphics g(img); g.addTransform(AffineTransform::scale(SC));
-    g.drawImage(poly::face(W, H, SC, 4711), Rectangle<float>(0, 0, W, H));
-
-    const Rectangle<float> vo(34, 112, 470, 474), mid(522, 34, 462, 552), en(1002, 112, 212, 474), pf(1232, 112, 214, 474), sq(34, 604, 1412, 258);
-    plate(g, mid.withTrimmedTop(246), ""); plate(g, vo, "VOICES"); plate(g, en, "ENGINE"); plate(g, pf, "PERFORM"); plate(g, sq, "SEQUENCE");
-    /* the logo: a worn vinyl label, a hair off straight */
+    SC = String(argv[2]).getFloatValue(); if (argc > 3) GLOW = Colour((uint32)(0xff000000u | (uint32)String(argv[3]).getHexValue32()));
+    semi = Typeface::createSystemTypefaceFor(BinaryData::FiraSansSemiBold_ttf, (size_t)BinaryData::FiraSansSemiBold_ttfSize); bold = Typeface::createSystemTypefaceFor(BinaryData::FiraSansBold_ttf, (size_t)BinaryData::FiraSansBold_ttfSize);
+    Image img(Image::ARGB, roundToInt(W * SC), roundToInt(H * SC), true, SoftwareImageType()); Graphics g(img); g.addTransform(AffineTransform::scale(SC));
+    {   /* the case: deep black powder coat, the lamp a soft pool in it, its edges rolled */
+        Graphics::ScopedSaveState s(g); Path c; c.addRoundedRectangle(0, 0, W, H, 15); g.reduceClipRegion(c);
+        g.drawImage(fb_art::powderFace((int)W, (int)H, SC, Colour(0xff121213), 0.22f, -0.05f), Rectangle<float>(0, 0, W, H));
+        ColourGradient v(Colours::transparentBlack, W * 0.3f, 0, Colours::black.withAlpha(0.42f), W, H, true); g.setGradientFill(v); g.fillRect(0.0f, 0.0f, W, H);
+        ColourGradient t(Colours::white.withAlpha(0.15f), 0, 0, Colours::transparentWhite, 0, 13, false); g.setGradientFill(t); g.fillRect(0.0f, 0.0f, W, 13.0f);
+        ColourGradient b(Colours::transparentBlack, 0, H - 20, Colours::black.withAlpha(0.7f), 0, H, false); g.setGradientFill(b); g.fillRect(0.0f, H - 20, W, 20.0f);
+        dfui::drawDust(g, {10, 10, W - 20, H - 20}, 90, 3, SC); dfui::drawScratches(g, {40, 40, 540, 80}, 2, 8, false); dfui::drawScratches(g, {600, 760, 700, 80}, 3, 12, false);
+    }
+    auto col = [](int i) { return 78.0f + 88.3f * (float)i; };
+    /* the name */
+    text(g, "HEXER", 306, 70, 74, INK, true, 0.16f, 520); text(g, "DIGITAL DRUM SYNTH", 306, 120, 19, INK, false, 0.24f, 460);
+    /* the display */
     {
-        Graphics::ScopedSaveState ss(g); g.addTransform(AffineTransform::rotation(-0.012f, 150, 68));
-        Rectangle<float> r(38, 34, 262, 60);
-        for (int i = 5; i > 0; --i) { g.setColour(Colours::black.withAlpha(0.07f)); g.fillRoundedRectangle(r.translated(1.2f, 1.8f).expanded((float)i * 0.7f), 4); }
-        ColourGradient v(Colour(0xff1b1d18), r.getX(), r.getY(), Colour(0xff0f100d), r.getRight(), r.getBottom(), false); g.setGradientFill(v); g.fillRoundedRectangle(r, 4);
-        g.setColour(Colours::white.withAlpha(0.16f)); g.drawLine(r.getX() + 4, r.getY() + 0.5f, r.getRight() - 4, r.getY() + 0.5f, 0.8f);
-        Image t(Image::ARGB, roundToInt(262 * SC), roundToInt(60 * SC), true, SoftwareImageType());
-        { Graphics q(t); q.addTransform(AffineTransform::scale(SC)); q.setColour(Colour(0xffd9dac6)); q.setFont(fnt(47, bold, 0.20f)); q.drawText("HEXER", Rectangle<float>(6, 1, 260, 58), Justification::centred, false); }
-        { Image::BitmapData bd(t, Image::BitmapData::readWrite); Random rr(9);
-          std::vector<std::array<float, 3>> chips; for (int i = 0; i < 150; ++i) chips.push_back({rr.nextFloat() * 262 * SC, (0.35f + 0.65f * rr.nextFloat()) * 60 * SC, (0.25f + 1.5f * rr.nextFloat() * rr.nextFloat()) * SC});
-          for (int y = 0; y < bd.height; ++y) for (int x = 0; x < bd.width; ++x) { auto c = bd.getPixelColour(x, y); if (c.getAlpha() == 0) continue; float a = 0.92f; for (auto &k : chips) { const float dx = (float)x - k[0], dy = (float)y - k[1]; if (dx * dx + dy * dy < k[2] * k[2]) a *= 0.2f; } if (std::fmod((float)x * 0.31f + (float)y * 1.7f, 173.0f) < 0.9f) a *= 0.6f; bd.setPixelColour(x, y, c.withMultipliedAlpha(a)); } }
-        g.setOpacity(1.0f); g.drawImage(t, r);
+        Rectangle<float> r(58, 146, 496, 176); g.setColour(Colours::black.withAlpha(0.8f)); g.fillRoundedRectangle(r.expanded(5), 6); g.setColour(Colours::white.withAlpha(0.13f)); g.drawRoundedRectangle(r.expanded(5).translated(0.3f, 0.9f), 6, 1); g.setColour(Colour(0xff050505)); g.fillRoundedRectangle(r, 3);
+        ColourGradient bg(GLOW.withAlpha(0.075f), r.getCentreX(), r.getCentreY(), GLOW.withAlpha(0.015f), r.getX(), r.getY(), true); g.setGradientFill(bg); g.fillRoundedRectangle(r, 3);
+        const float p = 3.62f, cw = 6 * p, x0 = r.getCentreX() - (22 * cw - p) / 2;
+        auto dots = [&](const String &s, float y, float on) { for (int i = 0; i < 22; ++i) { const char ch = i < s.length() ? (char)s[i] : ' '; auto it = chars().find(ch); for (int cx = 0; cx < 5; ++cx) for (int cy = 0; cy < 7; ++cy) { const bool l = it != chars().end() && ((it->second[(size_t)cx] >> cy) & 1); const Rectangle<float> d(x0 + (float)i * cw + (float)cx * p, y + (float)cy * p, p * 0.80f, p * 0.80f); if (l) { g.setColour(GLOW.withAlpha(0.10f * on)); g.fillEllipse(d.expanded(4.2f)); g.setColour(GLOW.withAlpha(0.15f * on)); g.fillEllipse(d.expanded(2.0f)); } g.setColour(l ? GLOW.interpolatedWith(Colours::white, 0.22f).withAlpha(on) : GLOW.withAlpha(0.035f)); g.fillRoundedRectangle(d, 0.5f); } } };
+        dots("DRUM 1 MODAL   KIT 07", r.getY() + 13, 0.8f); dots("DAMP  STRC  BRGT  STRK", r.getBottom() - 78, 0.8f); dots("1.8S  BELL  71%   12", r.getBottom() - 42, 1.0f);
+        for (int i = 0; i < 118; ++i) { const float t = (float)i / 118, y = std::exp(-t * 4.2f) * (0.7f * std::sin(60 * t + 5 * (1 - std::exp(-t * 9))) + 0.3f * std::sin(166 * t) * std::exp(-t * 5)); const float h = std::abs(y) * 20 + 0.8f; Rectangle<float> d(x0 + (float)i * 4.0f, r.getY() + 66 - h, 2.6f, 2 * h); g.setColour(GLOW.withAlpha(0.10f)); g.fillRect(d.expanded(2.4f)); g.setColour(GLOW.interpolatedWith(Colours::white, 0.15f).withAlpha(0.85f)); g.fillRect(d); }
+        Graphics::ScopedSaveState s(g); g.reduceClipRegion(r.toNearestInt()); ColourGradient l(Colours::white.withAlpha(0.085f), r.getX() + 90, r.getY() - 30, Colours::transparentWhite, r.getX() + 300, r.getY() + 70, true); g.setGradientFill(l); g.fillRect(r); g.setOpacity(0.25f); g.drawImage(dfui::renderGlass(r.getWidth(), r.getHeight(), SC, 21), r); g.setOpacity(1);
     }
-    g.setColour(DIM); g.setFont(fnt(14, semi, 0.16f)); g.drawText("DRUM SYNTHESIZER", Rectangle<float>(318, 72, 190, 18), Justification::centredLeft, false);
-
-    /* VOICES: the voice keys over their faders */
-    const char *vn[7] = {"DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYM", "HAT", "MAIN"};
-    const float fv[7] = {0.82f, 0.60f, 0.52f, 0.74f, 0.40f, 0.58f, 0.80f}, meter[7] = {0.9f, 0, 0.0f, 0.45f, 0, 0.6f, 0.85f};
-    for (int i = 0; i < 7; ++i) {
-        const float x = vo.getX() + 43 + (float)i * 63.3f;
-        if (i < 6) key(g, x, vo.getY() + 66, 46, 34, i == 0 ? 1.0f : meter[i] * 0.35f, i == 5 ? "6|7" : String(i + 1), 15);
-        label(g, vn[i], x, vo.getY() + (i < 6 ? 92.0f : 58.0f), 13, i == 0 ? Colour(0xffc6f59a) : INK, 64);
-        const float y0 = vo.getY() + 138, y1 = vo.getBottom() - 34;
-        for (int k = 0; k <= 10; ++k) { const float y = y0 + (y1 - y0) * (float)k / 10; g.setColour(DIM.withAlpha(k % 5 == 0 ? 0.75f : 0.4f)); g.drawLine(x - 21, y, x - (k % 5 == 0 ? 11.0f : 14.0f), y, 1.1f); }
-        Rectangle<float> s(x - 3.2f, y0 - 8, 6.4f, y1 - y0 + 16); g.setColour(Colour(0xff050505)); g.fillRoundedRectangle(s, 3.2f); g.setColour(Colours::white.withAlpha(0.10f)); g.drawRoundedRectangle(s.translated(0.4f, 0.7f), 3.2f, 0.7f);
-        for (int k = 0; k < 14; ++k) { const float y = y1 - (y1 - y0) * (float)k / 13; const bool on = (float)k / 13 < meter[i]; const Rectangle<float> d(x + 21, y - 3.2f, 5, 6.4f);
-            if (on) for (int e = 3; e > 0; --e) { g.setColour(GREEN.withAlpha(0.055f)); g.fillRoundedRectangle(d.expanded((float)e * 1.7f), 3 + (float)e); }
-            g.setColour(on ? GREEN.interpolatedWith(Colours::white, 0.2f) : Colour(0xff10140c)); g.fillRoundedRectangle(d, 1.8f); }
-        put(g, dfui::renderFaderCap(30, 46, 900u + (uint32)i * 13u, SC, i == 6 ? Colour(0xffb8ff70) : Colour(0xffd6d8c8), false), x, y1 - (y1 - y0) * fv[i]);
-    }
-
-    /* the display behind its old glass */
-    {
-        Rectangle<float> bz = mid.withHeight(232).reduced(4, 0), sc = bz.reduced(15);
-        for (int i = 6; i > 0; --i) { g.setColour(Colours::black.withAlpha(0.06f)); g.fillRoundedRectangle(bz.translated(1.5f, 2.5f).expanded((float)i), 12); }
-        ColourGradient b(Colour(0xff24261f), bz.getX(), bz.getY(), Colour(0xff0c0d0a), bz.getX(), bz.getBottom(), false); g.setGradientFill(b); g.fillRoundedRectangle(bz, 10);
-        g.setColour(Colours::white.withAlpha(0.13f)); g.drawRoundedRectangle(bz.reduced(0.7f), 10, 1);
-        ColourGradient sg(Colour(0xff0c1606), sc.getCentreX(), sc.getCentreY(), Colour(0xff040702), sc.getX(), sc.getY(), true); g.setGradientFill(sg); g.fillRoundedRectangle(sc, 6);
-        Graphics::ScopedSaveState ss(g); g.reduceClipRegion(sc.toNearestInt());
-        auto in = sc.reduced(14, 10);
-        glowText(g, "DRUM 1", in.withHeight(20), 17, Justification::centredLeft); glowText(g, "MODAL", in.withHeight(20), 17, Justification::centred); glowText(g, "KIT 07  GIFTKUECHE", in.withHeight(20), 13, Justification::centredRight, 0.75f);
-        g.setColour(GREEN.withAlpha(0.35f)); g.fillRect(in.getX(), in.getY() + 25, in.getWidth(), 1.0f);
-        Rectangle<float> wv(in.getX(), in.getY() + 34, in.getWidth(), 82);
-        Path p, e; for (int i = 0; i <= 820; ++i) { const float t = (float)i / 820, en1 = std::exp(-t * 4.6f), ph = 74 * t + 7 * (1 - std::exp(-t * 9)); const float y = en1 * (0.62f * std::sin(ph) + 0.28f * std::sin(ph * 2.76f) * std::exp(-t * 5) + 0.18f * std::sin(ph * 5.4f) * std::exp(-t * 9)); const float X = wv.getX() + t * wv.getWidth(), Y = wv.getCentreY() - y * 52; i ? p.lineTo(X, Y) : p.startNewSubPath(X, Y); const float Ye = wv.getCentreY() - en1 * 41; i ? e.lineTo(X, Ye) : e.startNewSubPath(X, Ye); }
-        g.setColour(GREEN.withAlpha(0.28f)); { Path de; float dl[] = {4, 4}; PathStrokeType(1).createDashedStroke(de, e, dl, 2); g.fillPath(de); }
-        for (auto w : {7.0f, 4.0f}) { g.setColour(GREEN.withAlpha(0.09f)); g.strokePath(p, PathStrokeType(w, PathStrokeType::curved)); }
-        g.setColour(Colour(0xffc4ff86)); g.strokePath(p, PathStrokeType(1.5f, PathStrokeType::curved));
-        const char *pn[4] = {"DAMPING", "STRUCTURE", "BRIGHT", "STRIKE"}, *pv[4] = {"1.8 s", "bar > bell", "71 %", "edge"}; const float pb[4] = {0.62f, 0.73f, 0.71f, 0.12f};
-        for (int i = 0; i < 4; ++i) { Rectangle<float> c(in.getX() + (float)i * in.getWidth() / 4, in.getBottom() - 62, in.getWidth() / 4 - 8, 62); glowText(g, pn[i], c.withHeight(16), 12.5f, Justification::centredLeft, 0.7f); glowText(g, pv[i], c.withHeight(24).translated(0, 17), 18, Justification::centredLeft); g.setColour(GREEN.withAlpha(0.2f)); g.fillRect(c.getX(), c.getY() + 50, c.getWidth(), 3.0f); g.setColour(GREEN); g.fillRect(c.getX(), c.getY() + 50, c.getWidth() * pb[i], 3.0f); }
-        ColourGradient top(Colours::white.withAlpha(0.05f), sc.getX(), sc.getY(), Colours::transparentWhite, sc.getX(), sc.getY() + 90, false); g.setGradientFill(top); g.fillRect(sc);
-        ColourGradient lamp(Colours::white.withAlpha(0.075f), sc.getX() + 70, sc.getY() - 10, Colours::transparentWhite, sc.getX() + 250, sc.getY() + 60, true); g.setGradientFill(lamp); g.fillRect(sc);
-        g.setOpacity(0.35f); g.drawImage(dfui::renderGlass(sc.getWidth(), sc.getHeight(), SC, 21), sc);
-        dfui::drawDust(g, sc, 26, 5, SC);
-    }
-    const float kv[4] = {0.62f, 0.73f, 0.71f, 0.12f};
-    for (int i = 0; i < 4; ++i) knob(g, mid.getX() + 65 + (float)i * 110.6f, mid.getY() + 325, 72, kv[i]);
-    const char *sn[8] = {"OSC", "AMP", "PITCH", "FM", "CLICK", "FILTER", "LFO", "OUT"};
-    for (int i = 0; i < 8; ++i) key(g, mid.getX() + 65 + (float)(i % 4) * 110.6f, mid.getY() + 440 + (float)(i / 4) * 62, 92, 44, i == 0 ? 1.0f : 0.0f, sn[i], 15);
-
-    /* ENGINE: a five-way selector, then the morph */
-    {
-        const float cx = en.getCentreX(), cy = en.getY() + 128; const char *nm[5] = {"DRUM", "SNARE", "CYM", "HAT", "MODAL"};
-        put(g, poly::knob(78, true, false, 5150, SC, 0, {cx, cy}), cx, cy);
-        for (int i = 4; i >= 0; --i) { g.setColour(i ? GREEN.withAlpha(0.045f) : Colour(0xffc8ff8a)); const float e = 1.2f + (float)i * 1.1f; g.fillRoundedRectangle(cx + 19.5f - e, cy - e, 12 + 2 * e, 2 * e, e); }
-        for (int i = 0; i < 5; ++i) { const float a = (-0.5f + 0.25f * (float)i) * MathConstants<float>::pi, r = 66; const float x = cx + std::sin(a) * r, y = cy - std::cos(a) * r;
-            fb_art::led(g, {x, y}, 3.6f, i == 4 ? 1.0f : 0.0f, GREEN); const float rr = 70 + 15; float lx = cx + std::sin(a) * rr, ly = cy - std::cos(a) * rr; if (i == 0) { lx = x; ly = y + 18; } if (i == 4) { lx = x; ly = y + 18; } if (i == 1) lx -= 8; if (i == 3) lx += 6; label(g, nm[i], lx, ly - 9, 13.5f, i == 4 ? Colour(0xffc6f59a) : INK, 70); }
-        knob(g, cx, en.getY() + 270, 78, 0.35f, true); label(g, "MORPH", cx, en.getY() + 322, 15);
-        key(g, cx - 48, en.getY() + 384, 78, 34, 0, "LOAD", 14); key(g, cx + 48, en.getY() + 384, 78, 34, 0, "SAVE", 14);
-        key(g, cx - 48, en.getY() + 430, 78, 34, 0, "KIT", 14); key(g, cx + 48, en.getY() + 430, 78, 34, 0, "RELOAD", 13);
-    }
-    {
-        const float cx = pf.getCentreX(), l = cx - 50, r = cx + 50;
-        knob(g, cx, pf.getY() + 112, 92, 0.42f, true); label(g, "DJ FILTER", cx, pf.getY() + 172, 15); label(g, "LP", cx - 62, pf.getY() + 150, 13, DIM, 40); label(g, "HP", cx + 62, pf.getY() + 150, 13, DIM, 40);
-        knob(g, l, pf.getY() + 242, 46, 0.3f); label(g, "RESO", l, pf.getY() + 280, 14); knob(g, r, pf.getY() + 242, 46, 0.55f); label(g, "CRUSH", r, pf.getY() + 280, 14);
-        knob(g, l, pf.getY() + 342, 46, 0.62f); label(g, "FX", l, pf.getY() + 380, 14); knob(g, r, pf.getY() + 342, 46, 0.38f); label(g, "AMOUNT", r, pf.getY() + 380, 14);
-        key(g, l, pf.getY() + 430, 78, 34, 0, "ROLL", 14); key(g, r, pf.getY() + 430, 78, 34, 0, "FILL", 14);
-    }
-    /* SEQUENCE */
-    {
-        const float x0 = sq.getX() + 44; const char *tn[8] = {"PLAY", "REC", "SHIFT", "COPY", "MUTE", "EUCLID", "PATT", "SONG"};
-        for (int i = 0; i < 8; ++i) key(g, x0 + 10 + (float)(i % 4) * 70, sq.getY() + 74 + (float)(i / 4) * 48, 60, 36, i == 0 ? 1.0f : 0.0f, tn[i], i == 5 ? 12.5f : 13.5f);
-        knob(g, x0 + 45, sq.getY() + 190, 46, 0.45f); knob(g, x0 + 185, sq.getY() + 190, 46, 0.2f); label(g, "TEMPO", x0 + 45, sq.getY() + 224, 14); label(g, "SWING", x0 + 185, sq.getY() + 224, 14);
-        const int on[16] = {1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0};
-        const float sx = sq.getX() + 352, dx = 66.2f;
-        for (int i = 0; i < 16; ++i) { const float x = sx + (float)i * dx + (float)(i / 4) * 3.0f; const float lit = i == 6 ? 0.45f : (on[i] ? 1.0f : 0.0f); key(g, x, sq.getY() + 150, 56, 84, lit);
-            g.setColour(i % 4 == 0 ? INK : DIM); g.setFont(fnt(14, bold)); g.drawText(String(i + 1), Rectangle<float>(x - 20, sq.getY() + 200, 40, 18), Justification::centred, false);
-            if (i == 7 || i == 14) fb_art::led(g, {x, sq.getY() + 96}, 2.6f, 1.0f, GREEN); }
-        for (int i = 0; i < 4; ++i) { key(g, sx + 15 * dx + 9 + 2 - (float)(3 - i) * 62, sq.getY() + 60, 52, 26, i == 0 ? 1.0f : 0.0f, String(i * 16 + 1) + "-" + String(i * 16 + 16), 12.5f); }
-        label(g, "BAR", sx + 15 * dx + 11 - 3 * 62 - 52, sq.getY() + 51, 14, INK, 50);
-    }
-    { auto t = ImageFileFormat::loadFrom(BinaryData::swtdr34mztag_png, (size_t)BinaryData::swtdr34mztag_pngSize); g.setOpacity(0.75f); g.drawImage(t, Rectangle<float>(W - 34 - 150, 868, 150, 150 * 107.0f / 900), RectanglePlacement::centred); g.setOpacity(1); }
-    dfui::drawScratches(g, Rectangle<float>(300, 20, 200, 70), 3, 8, false);
-    File o(File::getCurrentWorkingDirectory().getChildFile(String(argv[1]))); o.deleteFile(); FileOutputStream os(o); PNGImageFormat().writeImageToStream(img, os);
-    return 0;
+    for (int i = 0; i < 4; ++i) capKnob(g, 118 + 125.3f * (float)i, 402, 82);
+    /* DATA, and the two for the stage */
+    const float mx = (col(7) + col(8)) / 2; dataKnob(g, mx, 178, 132); text(g, "DATA", mx, 276, 18, INK, false, 0.12f);
+    pot(g, col(7) - 6, 356, 56, 0.35f); pot(g, col(8) + 6, 356, 56, 0.5f); text(g, "MORPH", col(7) - 6, 408, 16.5f, INK, false, 0.08f); text(g, "DJ FILTER", col(8) + 6, 408, 16.5f, INK, false, 0.05f);
+    /* the faders */
+    const char *vn7[7] = {"DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYM", "HATS", "MAIN"}; const float fv[7] = {0.86f, 0.70f, 0.52f, 0.80f, 0.46f, 0.62f, 0.78f};
+    for (int i = 0; i < 7; ++i) { const float x = col(9 + i), y0 = 96, y1 = 412; text(g, vn7[i], x, 58, 17, INK, false, 0.05f, 100); Rectangle<float> s(x - 11, y0 - 14, 22, y1 - y0 + 28);
+        g.setColour(Colour(0xff060606)); g.fillRoundedRectangle(s.expanded(9, 2), 4); g.setColour(Colours::white.withAlpha(0.085f)); g.drawRoundedRectangle(s.expanded(9, 2).translated(0.3f, 0.8f), 4, 1); g.setColour(Colour(0xff000000)); g.fillRoundedRectangle(s.reduced(7.5f, 6), 3);
+        for (int k = 0; k <= 10; ++k) { const float y = y0 + (y1 - y0) * (float)k / 10; g.setColour(INK.withAlpha(k % 5 == 0 ? 0.75f : 0.35f)); g.fillRect(x + 11, y - 0.7f, k % 5 == 0 ? 7.0f : 4.5f, 1.4f); g.fillRect(x - 11 - (k % 5 == 0 ? 7.0f : 4.5f), y - 0.7f, k % 5 == 0 ? 7.0f : 4.5f, 1.4f); }
+        auto c = dfui::renderFaderCap(34, 56, 900u + (uint32)i * 13u, SC, Colour(0xfff4f2ea), false); g.setOpacity(1); const float w = (float)c.getWidth() / SC, h = (float)c.getHeight() / SC; g.drawImage(c, Rectangle<float>(x - w / 2, y1 - (y1 - y0) * fv[i] - h / 2, w, h)); }
+    /* the voice keys under them, BAR beside */
+    const char *vk[9] = {"BAR <", "BAR >", "DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYM", "CL HAT", "OP HAT"}; for (int i = 0; i < 9; ++i) { button(g, col(7 + i), 470, 27, i == 2 ? 1.0f : 0.0f); text(g, vk[i], col(7 + i), 501, 16, INK, false, 0.05f, 100); }
+    /* functions in their frames */
+    const char *fk[16] = {"SHIFT", "PLAY", "REC", "COPY", "VOICE", "PERF", "LOAD", "SAVE", "OSC", "AMP", "PITCH", "FM", "CLICK", "FILTER", "LFO", "MIX"};
+    for (auto q : {std::pair<int, int>{0, 3}, {4, 7}, {8, 15}}) { g.setColour(INK.withAlpha(0.8f)); g.drawRoundedRectangle(col(q.first) - 39, 528, col(q.second) - col(q.first) + 78, 78, 9, 1.5f); }
+    for (int i = 0; i < 16; ++i) { button(g, col(i), 556, 27, i == 1 || i == 4 || i == 8 ? 1.0f : 0.0f); text(g, fk[i], col(i), 588, 16, INK, false, 0.05f, 100); }
+    /* the sixteen */
+    const char *st[16] = {"DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYM", "CL HAT", "OP HAT", "KIT", "ENGINE", "SONG", "PROJECT", "EUCLID", "RELOAD", "LAST STEP", "FX", "PATTERN"}; const float on[16] = {1, 0, 0, 0.35f, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0.0f};
+    for (int i = 0; i < 16; ++i) { const float x = col(i), y = 668; Rectangle<float> f(x - 39, y - 39, 78, 78);
+        if (i % 4 == 0) { ColourGradient q(Colour(0xffdedbd0), f.getX(), f.getY(), Colour(0xffb9b6ab), f.getRight(), f.getBottom(), false); g.setGradientFill(q); g.fillRoundedRectangle(f, 9); Random rr(i + 40); for (int k = 0; k < 26; ++k) { const float a = rr.nextFloat(), e = 0.6f + 1.8f * rr.nextFloat() * rr.nextFloat(); const bool sx = rr.nextBool(); g.setColour(Colour(0xff161617)); g.fillEllipse(sx ? f.getX() + a * 78 - e : (rr.nextBool() ? f.getX() : f.getRight()) - e, sx ? (rr.nextBool() ? f.getY() : f.getBottom()) - e : f.getY() + a * 78 - e, 2 * e, 2 * e); } }
+        else { g.setColour(INK.withAlpha(0.8f)); g.drawRoundedRectangle(f, 9, 1.5f); }
+        button(g, x, y, 58, on[i]); text(g, st[i], x, 724, 15.5f, INK, false, 0.02f, 100); }
+    /* the foot */
+    text(g, "PANEL     SOUND     SEQ", 200, 776, 19, INK.withAlpha(0.55f), true, 0.14f, 330); { Graphics::ScopedSaveState s(g); g.reduceClipRegion(30, 755, 122, 40); text(g, "PANEL     SOUND     SEQ", 200, 776, 19, GLOW.interpolatedWith(Colours::white, 0.3f), true, 0.14f, 330); }
+    { auto t = ImageFileFormat::loadFrom(BinaryData::swtdr34mztag_png, (size_t)BinaryData::swtdr34mztag_pngSize); g.setOpacity(0.92f); g.drawImage(t, Rectangle<float>(col(15) + 39 - 220, 763, 220, 220 * 107.0f / 900), RectanglePlacement::centred); }
+    File o(File::getCurrentWorkingDirectory().getChildFile(String(argv[1]))); o.deleteFile(); FileOutputStream os(o); PNGImageFormat().writeImageToStream(img, os); return 0;
 }
