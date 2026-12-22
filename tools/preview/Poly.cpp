@@ -53,7 +53,7 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
     const int W = (int)std::lround(w * sc), H = (int)std::lround(h * sc);
     auto img = newImage(W, H);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
-    const float base[3] = {toL(0.150f), toL(0.152f), toL(0.146f)};   /* blackened steel */
+    const float base[3] = {toL(0.118f), toL(0.121f), toL(0.122f)};   /* blackened steel */
     const float rad = 34.0f;
     dfui::parallelRows(H, [&](int py) {
         for (int px = 0; px < W; ++px) {
