@@ -37,6 +37,7 @@ struct Sound : Component, Timer {
     }
     static float rowY(int r) { return 206 + (float)r * 158; }
     static Rectangle<float> tab(int i) { return {66 + (float)i * 104, 34, 98, 42}; }
+    static Rectangle<float> morphArea() { return {X0 + DX * 11.35f - 140, rowY(3) - 76, 280, 34}; }
     static Rectangle<float> eng(int i) { return {846 + (float)i * 112, 34, 106, 42}; }
     void timerCallback() override { if (!isVisible()) return; int s = pr.sel.load() + sh.hold * 9 + pr.version.load() * 77; for (auto *p : pr.par) s = s * 33 + roundToInt(p->get() * 4096); bool f = false; for (int t = 0; t < NT; ++t) { const uint32_t h = pr.core.hits[t].load(); if (h != sh.seen[(size_t)t]) { sh.seen[(size_t)t] = h; sh.flash[(size_t)t] = 1; } sh.flash[(size_t)t] *= 0.72f; f = f || sh.flash[(size_t)t] > 0.03f; } if (s != sig) repaint(); else if (f || was) repaint(0, 0, getWidth(), 90); was = f; sig = s; }
     bool was = false;
@@ -44,7 +45,12 @@ struct Sound : Component, Timer {
     {
         for (int i = 0; i < NT; ++i) if (tab(i).contains(e.position)) { sh.select(i); pr.hit(i, 0.85f); return; }
         for (int i = 0; i < NE; ++i) if (eng(i).contains(e.position)) { pr.setEngine(sh.voice(), i); pr.hit(pr.sel.load(), 0.85f); repaint(); return; }
-        if (e.position.y > 640 && e.position.y < 668 && e.position.x > X0 + DX * 8.6f) morphMenu();
+        if (morphArea().contains(e.position)) {   // "<  MORPH TO: KIT  >": left steps back, right steps on, the middle opens the list
+            const float cx = morphArea().getCentreX(), n = (float)jmax(1, pr.getNumPrograms());
+            if (e.position.x < cx - 85) { pr.setMorphKit((pr.morphKit.load() + (int)n - 1) % (int)n); repaint(); }
+            else if (e.position.x > cx + 85) { pr.setMorphKit((pr.morphKit.load() + 1) % (int)n); repaint(); }
+            else morphMenu();
+        }
     }
     void morphMenu() { PopupMenu m; m.addSectionHeader("MORPH TOWARD"); for (int i = 0; i < pr.getNumPrograms(); ++i) m.addItem(1 + i, pr.getProgramName(i), true, pr.morphKit.load() == i); m.showMenuAsync(PopupMenu::Options().withTargetComponent(this).withMousePosition(), [this, safe = SafePointer<Component>(this)](int r) { if (safe && r > 0) { pr.setMorphKit(r - 1); repaint(); } }); }
     void paint(Graphics &g) override
@@ -53,8 +59,8 @@ struct Sound : Component, Timer {
         auto pill = [&](Rectangle<float> r, const String &t, bool on, float l) { Path p; const float c = 12; p.startNewSubPath(r.getX(), r.getCentreY()); p.lineTo(r.getX() + c, r.getY()); p.lineTo(r.getRight() - c, r.getY()); p.lineTo(r.getRight(), r.getCentreY()); p.lineTo(r.getRight() - c, r.getBottom()); p.lineTo(r.getX() + c, r.getBottom()); p.closeSubPath(); g.setColour(Colour(0xff080a07).interpolatedWith(look::GLOW, on ? 0.20f + 0.3f * l : 0.25f * l)); g.fillPath(p); if (on) look::glow(g, p, 1.4f, 0.9f); else { g.setColour(look::INK.withAlpha(0.22f)); g.strokePath(p, PathStrokeType(1)); } look::text(g, t, r.getCentreX(), r.getCentreY(), 14, on ? look::lit() : look::INK, true, 0.10f, r.getWidth() - 20); };
         for (int i = 0; i < NT; ++i) pill(tab(i), TRACK_NAME[i], pr.sel.load() == i, sh.flash[(size_t)i]);
         const int e = pr.engineOf(sh.voice()); for (int i = 0; i < NE; ++i) pill(eng(i), ENGINE_NAME[i], i == e, 0);
-        for (auto &s : secs) { const float y = rowY(s.row) - 58, x = X0 + DX * (float)s.a - 48, x1 = X0 + DX * (float)(s.a + s.n - 1) + (s.t == "STAGE" ? -70.0f : 34.0f); const String t = s.t == "ENGINE" ? String(ENGINE_NAME[e]) : s.t; g.setFont(look::font(14, true, 0.2f)); const float w = GlyphArrangement::getStringWidth(g.getCurrentFont(), t); g.setColour(look::INK); g.drawText(t, Rectangle<float>(x, y - 10, w + 20, 20), Justification::centredLeft, false); Path l; l.startNewSubPath(x + w + 12, y); l.lineTo(x1, y); look::etch(g, l, 1.6f, 1.2f); }
-        look::text(g, "MORPH TO: " + pr.getProgramName(pr.morphKit.load()) + "  >", X0 + DX * 11.35f, rowY(3) - 58, 13, look::lit(), true, 0.08f, 250);
+        for (auto &s : secs) { const float y = rowY(s.row) - 58, x = X0 + DX * (float)s.a - 48, x1 = X0 + DX * (float)(s.a + s.n - 1) + (s.t == "STAGE" ? -185.0f : 34.0f); const String t = s.t == "ENGINE" ? String(ENGINE_NAME[e]) : s.t; g.setFont(look::font(14, true, 0.2f)); const float w = GlyphArrangement::getStringWidth(g.getCurrentFont(), t); g.setColour(look::INK); g.drawText(t, Rectangle<float>(x, y - 10, w + 20, 20), Justification::centredLeft, false); Path l; l.startNewSubPath(x + w + 12, y); l.lineTo(x1, y); look::etch(g, l, 1.6f, 1.2f); }
+        look::text(g, "<   MORPH TO: " + pr.getProgramName(pr.morphKit.load()) + "   >", X0 + DX * 11.35f, rowY(3) - 58, 13, look::lit(), true, 0.08f, 270);
         if (sh.hold >= 0) look::text(g, "STEP " + String(sh.hold + 1) + " OF " + TRACK_NAME[pr.sel.load()] + " HELD: THE KNOBS LOCK IT", look::W / 2, 108, 14, look::lit(), true, 0.14f, 600);
     }
 };

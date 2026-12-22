@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SOUND: the morph target can be changed again: the arrows step through the kits, a click on the name opens the list.
 
 ## 1.0
 - The first version of HEXER, a six-voice digital drum synthesizer on the open-source LXR-02 sound engine (OpenElixir-02 1.5).
