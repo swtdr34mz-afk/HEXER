@@ -1,8 +1,11 @@
 # Changes
 
 ## Unreleased
-- The first version of HEXER, a six-voice digital drum synthesizer on the open-source LXR-02 sound engine (OpenElixir-02 1.5). [major]
+
+## 1.0
+- The first version of HEXER, a six-voice digital drum synthesizer on the open-source LXR-02 sound engine (OpenElixir-02 1.5).
 - Five engines on every voice: drum, snare, cymbal, hat and modal.
 - A 64-step sequencer with 32 patterns and songs: every knob locks per step, chance, repeats, notes, fills, Euclid.
 - Morph between two kits, a DJ filter, distortion, ring modulator, compressor, delay and a reverb.
 - A stereo output for every voice.
+
