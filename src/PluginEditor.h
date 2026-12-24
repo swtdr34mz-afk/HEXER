@@ -6,6 +6,7 @@
 #include "TipsText.h"
 #include "../common/SwtdWelcome.h"
 #include "ui/Views.h"
+#include "../common/SwtdPicture.h"
 /* LOAD, the kit's name, SAVE (on the panel in their place on the right, in the other views at the bottom) */
 class KitBar : public juce::Component, private juce::Timer
 {
@@ -40,4 +41,5 @@ private:
     swtd::Tips tips{this, "hexer", kTips};
     swtd::ValueEntry values{this, tips};
     swtd::HelpButton help{"hexer"};
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };
