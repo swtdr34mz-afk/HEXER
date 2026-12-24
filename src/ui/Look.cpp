@@ -7,6 +7,7 @@
 #include <cmath>
 #include <map>
 #include <vector>
+#include "../../common/SwtdPicture.h"
 using namespace juce;
 namespace look
 {
@@ -197,7 +198,7 @@ Image background(float sc, bool panel)
           const Path hx = hexPath(cx, cy, HEXR, false); ColourGradient b(Colour(0xff0e1a07), cx, cy, Colour(0xff030402), cx, cy - HEXR, true); g.setGradientFill(b); g.fillPath(hx); }
         Path wi; wi.startNewSubPath(cx - 7.5f * 85.4f - 40, STEPY); wi.lineTo(cx + 7.5f * 85.4f + 40, STEPY); etch(g, wi, 2.2f, 1);
     }
-    { auto t = ImageFileFormat::loadFrom(BinaryData::swtdr34mztag_png, (size_t)BinaryData::swtdr34mztag_pngSize); g.setOpacity(0.85f); g.drawImage(t, Rectangle<float>(1232, 832, 180, 180 * 107.0f / 900), RectanglePlacement::centred); }
+    { auto t = swtd::soft(ImageFileFormat::loadFrom(BinaryData::swtdr34mztag_png, (size_t)BinaryData::swtdr34mztag_pngSize)); g.setOpacity(0.85f); g.drawImage(t, Rectangle<float>(1232, 832, 180, 180 * 107.0f / 900), RectanglePlacement::centred); }
     return img;
 }
 /* the reflection in the hexagon's glass */
