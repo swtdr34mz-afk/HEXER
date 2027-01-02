@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- **STEMS**: one click and every drum is a WAV of its own, plus the whole mix, all the same length from the first beat on. They land in Documents/swtdr34mz/HEXER/Stems [minor] <!-- no-announce -->
+
+## 1.3
+- **STEMS**: one click and every drum is a WAV of its own, plus the whole mix, all the same length from the first beat on. They land in Documents/swtdr34mz/HEXER/Stems <!-- no-announce -->
 
 ## 1.2
 - Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
