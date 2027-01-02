@@ -273,4 +273,30 @@ bool HexerProcessor::saveKit(const juce::String &name)
     return true;
 }
 juce::AudioProcessorEditor *HexerProcessor::createEditor() { return new HexerEditor(*this); }
+/* ---------------------------------------------------------------------------------------- the stems --- */
+swtd::stems::Job HexerProcessor::stemJob()
+{
+    swtd::stems::Job j;
+    j.product = "HEXER";
+    j.mainIsMix = true;
+    j.bpm = bpmNow.load();
+    const auto sg = songCopy();
+    j.song = songOn.load() && sg.size() > 1;
+    if (j.song) {
+        j.beats = 0.0;
+        for (int p : sg) j.beats += pattern(p).length() * 0.25;
+    } else {
+        j.beats = current().length() * 0.25;
+        j.name = "Pattern " + juce::String(cur.load() + 1);
+    }
+    return j;
+}
+
+void HexerProcessor::stemSetup(juce::AudioProcessor &copy, bool split)
+{
+    auto &c = static_cast<HexerProcessor &>(copy);
+    c.dawMode = false;
+    juce::ignoreUnused(split);   /* (a voice's own output is a copy: the main output keeps the whole mix) */
+}
+
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new HexerProcessor(); }

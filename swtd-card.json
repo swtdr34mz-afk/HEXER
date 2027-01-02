@@ -1,0 +1,25 @@
+{
+  "swtdCard": 1,
+  "plugin": "HEXER",
+  "shelf": "DRUM",
+  "kind": "drums",
+  "tile": {
+    "code": "HXR",
+    "name": "HEXER",
+    "body": "#14181a",
+    "accent": "#8dff2a",
+    "steps": "#8dff2a"
+  },
+  "pitch": "none",
+  "beat": true,
+  "tip": {
+    "roles": [
+      "drums"
+    ],
+    "genres": [
+      "techno",
+      "weird"
+    ],
+    "text": "HEXER for sharp digital drums that morph."
+  }
+}
