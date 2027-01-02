@@ -39,12 +39,15 @@ void KitBar::save()
 void HexerEditor::Nav::paint(Graphics &g) { const char *n[3] = {"PANEL", "SOUND", "SEQ"}; const float x[3] = {38, 118, 186}; for (int i = 0; i < 3; ++i) look::text(g, n[i], x[i], 16, 15, i == at ? look::lit() : look::INK.withAlpha(0.6f), true, 0.14f, 80); }
 void HexerEditor::Nav::mouseDown(const MouseEvent &e) { if (go) go(e.x < 78 ? 0 : (e.x < 154 ? 1 : 2)); }
 
-HexerEditor::HexerEditor(HexerProcessor &p) : AudioProcessorEditor(p), pr(p), sh(p), kits(p)
+HexerEditor::HexerEditor(HexerProcessor &p) : AudioProcessorEditor(p), pr(p), sh(p), kits(p), stems(p, p)
 {
     addAndMakeVisible(stage);
     views[0] = ui::makePanel(sh); views[1] = ui::makeSound(sh); views[2] = ui::makeSeq(sh);
     for (auto &v : views) { stage.addChildComponent(*v); v->setBounds(0, 0, (int)look::W, (int)look::H); }
     stage.addAndMakeVisible(nav); nav.setBounds(60, 826, 220, 32); nav.go = [this](int v) { show(v); };
+    /* STEMS: every voice as its own WAV (common/SwtdStems.h), on all three pages */
+    stage.addAndMakeVisible(stems); stems.setBounds(Rectangle<int>(136, 84).withCentre({441, 842}));
+    stems.paintFn = [](Graphics &g, Rectangle<float> r, const String &w, bool hot, bool down, bool) { look::key(g, r.getCentreX(), r.getCentreY(), 84, 30, hot ? 1.0f : 0.0f, 777u, g.getInternalContext().getPhysicalPixelScaleFactor(), w, 12.5f, down); };
     stage.addAndMakeVisible(kits); sh.openView = [this](int v) { show(v); }; sh.repaintAll = [this] { for (auto &v : views) v->repaint(); };
     p.core.scopeVoice = sh.voice(); show(p.view.load());
     const double W = look::W, H = look::H; auto area = Rectangle<int>(0, 0, 1920, 1080); if (auto *d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) area = d->userArea;

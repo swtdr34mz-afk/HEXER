@@ -5,13 +5,17 @@
 #include "../dsp/HxEngine.h"
 #include "../dsp/HxKits.h"
 #include "../common/SwtdMidiLearn.h"
+#include "../common/SwtdStems.h"
 #include <array>
 #include <functional>
 #include <limits>
 
-class HexerProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
+class HexerProcessor : public juce::AudioProcessor, public swtd::stems::Host, public swtd::MidiLearnHost
 {
 public:
+    /* STEMS: every track as its own WAV, and the mix (common/SwtdStems.h) */
+    swtd::stems::Job stemJob() override;
+    void stemSetup(juce::AudioProcessor &copy, bool split) override;
     HexerProcessor();
     ~HexerProcessor() override = default;
     void prepareToPlay(double, int) override;

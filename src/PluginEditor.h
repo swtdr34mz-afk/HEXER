@@ -35,7 +35,7 @@ private:
     ui::Shared sh;
     juce::Component stage;
     std::unique_ptr<juce::Component> views[3];
-    Nav nav; KitBar kits;
+    Nav nav; KitBar kits; swtd::stems::Key stems;
     std::unique_ptr<welcome::Card> card;
     bool sized = false;
     swtd::Tips tips{this, "hexer", kTips};
